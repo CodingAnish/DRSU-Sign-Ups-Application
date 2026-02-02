@@ -38,5 +38,4 @@ class RegisterForm(FlaskForm):
 class LoginForm(FlaskForm):
     email = StringField('Email', validators = [DataRequired(), Email()])
     password = PasswordField('Password', validators = [DataRequired()])
-    adminCode = IntegerField('Admin Code')
     submit = SubmitField('Sign In')

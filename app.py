@@ -156,23 +156,8 @@ def create_app():
                     if user:
                         print("User exists")
                         if bcrypt.check_password_hash(user.password, form.password.data):
+                            # Use the admin status directly from the database
                             is_admin = user.is_admin
-
-                            
-                            if form.adminCode.data:
-                                print("entered if")
-                                try:
-                                    print("Entered try")
-                                    admin_code = int(form.adminCode.data)
-                                    
-                                    if admin_code == int(os.environ.get('ADMIN_CODE')):
-                                        print("You are an admin!")
-                                        user.is_admin = True
-                                        db.session.commit()
-                                        is_admin = True
-                                except ValueError:
-                                    flash("Invalid admin code format.", "danger")
-
                             
                             session['email'] = user.email
                             session['is_admin'] = is_admin
@@ -639,6 +624,49 @@ def create_app():
         return redirect(url_for('viewEvent', event_id=event_id))
 
     
+    # Admin Management System - Added for admin access control
+    #Route below is for testing on the server, Switch commenting when not testing on server
+    #@app.route('/manage_admins')
+    @app.route('/manage_admins')
+    def manage_admins():
+        """Display admin management page - only accessible to admins"""
+        # Only admins can access this page
+        if 'email' not in session or not session.get('is_admin', False):
+            flash("You must be an admin to access this page.", "danger")
+            return redirect(url_for('index'))
+
+        # Get all users from database
+        users = User.query.order_by(User.last_name, User.first_name).all()
+        
+        return render_template('manage_admins.html', users=users, admin=True, email=session.get('email'))
+
+    #Route below is for testing on the server, Switch commenting when not testing on server
+    #@app.route('/toggle_admin/<email>', methods=['POST'])
+    @app.route('/toggle_admin/<email>', methods=['POST'])
+    def toggle_admin(email):
+        """Toggle admin status for a specific user - only accessible to admins"""
+        # Only admins can toggle admin status
+        if 'email' not in session or not session.get('is_admin', False):
+            flash("You must be an admin to perform this action.", "danger")
+            return redirect(url_for('index'))
+
+        try:
+            user = User.query.filter_by(email=email).first()
+            if user:
+                # Toggle admin status (true → false or false → true)
+                user.is_admin = not user.is_admin
+                db.session.commit()
+                
+                status = "granted" if user.is_admin else "revoked"
+                flash(f"Admin access {status} for {user.first_name} {user.last_name}.", "success")
+            else:
+                flash("User not found.", "danger")
+        except Exception as e:
+            db.session.rollback()
+            flash(f"An error occurred: {str(e)}", "danger")
+            print(e)
+
+        return redirect(url_for('manage_admins'))
     return app
 
 if __name__ == '__main__':
