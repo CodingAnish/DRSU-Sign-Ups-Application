@@ -49,6 +49,9 @@
                                 <p><b>Date: </b>{{ event[2] }}</p>
                                 <p><b>Time and Location: </b>{{ event[3] }}-{{ event[4] }} @ {{ event[5] }}</p>
                                 <p><b>Contact:</b> {{ event[9]}} {{event[10] }} - <a href="https://mail.google.com/mail/?view=cm&fs=1&to={{ event[6] }}" target="_blank" class="textLink">{{ event[6] }}</a></p>
+                                {% if event[8] %}
+                                <p><i>Note: {{ event[8] }}</i></p>
+                                {% endif %}
                             </section>
                             {% if admin %}
                                 <button onclick="editEvent('{{ event[0] }}', '{{ event[1] }}', '{{ event[11] }}', '{{ event[3] }}', '{{ event[4] }}', '{{ event[5] }}', '{{ event[6] }}', '{{ event[8] }}')">Edit Event</button>
@@ -96,7 +99,7 @@
                     <input type="file" name="background_image" id="backgroundImage" accept="image/*">
 
                     <br>
-                    <button type="submit">Create Event</button>
+                    <button type="submit" id="eventSubmitBtn">Create Event</button>
                 </form>
                 
                 

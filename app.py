@@ -53,7 +53,7 @@ def create_app():
     app.config['MAIL_USE_TLS'] = True
     app.config['MAIL_USERNAME'] = os.environ.get('EMAIL_USERNAME')
     app.config['MAIL_PASSWORD'] = os.environ.get('EMAIL_PASSWORD')
-    mail = Mail(app)
+    mail = Mail(app)  # Initialize mail here
 
     def generate_confirmation_token(email):
         print("entered generate token")
@@ -128,6 +128,28 @@ def create_app():
         print('db connected')
         return conn
     
+    # Run database migrations
+    def run_migrations():
+        try:
+            conn = get_db_connection()
+            cur = conn.cursor()
+            
+            # Add notes column to event_tables if it doesn't exist
+            cur.execute("""
+                ALTER TABLE event_tables 
+                ADD COLUMN IF NOT EXISTS notes TEXT;
+            """)
+            
+            conn.commit()
+            cur.close()
+            conn.close()
+            print('✓ Database migrations completed')
+        except Exception as e:
+            print(f'Migration error: {e}')
+    
+    # Run migrations on app startup
+    run_migrations()
+    
     #Formats date name to text, ex. 2012-04-13 --> April 13th, 2012
     def format_date_with_suffix(date_obj):
         day = date_obj.day
@@ -141,8 +163,8 @@ def create_app():
 
     #Admin Code update for login
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route("/", methods=['GET', 'POST'])
     @app.route("/", methods=['GET', 'POST'])
+    @app.route("/drsu/", methods=['GET', 'POST'])
     def index():
         form = LoginForm()
         print("before validate event")
@@ -177,20 +199,20 @@ def create_app():
         return render_template("login.html", form=form)
     
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route("/logout/", methods=['GET', 'POST'])
     @app.route("/logout", methods=['GET', 'POST'])
+    @app.route("/drsu/logout/", methods=['GET', 'POST'])
     def logout():
         session.clear()
         return redirect(url_for('index'))
     
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route("/register/", methods=['GET', 'POST'])
     @app.route("/register", methods=['GET', 'POST'])
+    @app.route("/drsu/register/", methods=['GET', 'POST'])
     def register():
         form = RegisterForm()
 
         if request.method == 'POST':
-            if form.validate_on_submit:
+            if form.validate_on_submit():
                 existing_user = User.query.filter_by(email=form.email.data).first()
                 if profanity.contains_profanity(form.first_name.data) or profanity.contains_profanity(form.last_name.data):
                     flash("No use of profanity allowed.", "danger")
@@ -240,8 +262,8 @@ def create_app():
 
     #Display home page
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route("/homePage/")
     @app.route("/homePage")
+    @app.route("/drsu/homePage/")
     def homePage():
         if 'email' not in session:
             return redirect(url_for('index'))
@@ -253,7 +275,8 @@ def create_app():
         cur = conn.cursor()
 
         #Grabs list of events to display in event menu on home page
-        cur.execute('SELECT t1.*,t2.first_name,t2.last_name FROM events AS t1 JOIN public.user AS t2 ON t2.email=t1.contact;')
+        # Using LEFT JOIN so events show even if contact email isn't in user table
+        cur.execute('SELECT t1.*,COALESCE(t2.first_name, \'\') as first_name, COALESCE(t2.last_name, \'\') as last_name FROM events AS t1 LEFT JOIN public.user AS t2 ON t2.email=t1.contact ORDER BY t1.date ASC;')
         events = cur.fetchall()
         #Print statement for TESTING
         print("These are the events")
@@ -294,8 +317,8 @@ def create_app():
         return render_template("index.html", events = formatted_dates, admin = is_admin, email = session.get('email'))
     
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route("/add_event/", methods=['POST'])
     @app.route("/add_event", methods=['POST'])
+    @app.route("/drsu/add_event/", methods=['POST'])
     def add_event():
         event_id = request.form.get('event_id')
         event_name = request.form['event_name']
@@ -355,8 +378,8 @@ def create_app():
 
     #Display calendar page
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route("/calendar/")
     @app.route("/calendar")
+    @app.route("/drsu/calendar/")
     def calendar():
         if 'email' not in session:
             return redirect(url_for('index'))
@@ -365,8 +388,8 @@ def create_app():
     
     #Display event signup (based on id in SQL events table)
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route("/viewEvent/<int:event_id>/")
     @app.route("/viewEvent/<int:event_id>")
+    @app.route("/drsu/viewEvent/<int:event_id>/")
     def viewEvent(event_id):
         if 'email' not in session:
             return redirect(url_for('index'))
@@ -441,7 +464,10 @@ def create_app():
         #Data is in within a tuple inside a list: [(first_name, last_name)]
         #Concacatenates with a space in between to get full name
         nameData = cur.fetchall()
-        contact_name = nameData[0][0] + ' ' + nameData[0][1]
+        if nameData:
+            contact_name = nameData[0][0] + ' ' + nameData[0][1]
+        else:
+            contact_name = "Unknown Contact"  # Fallback if contact email doesn't exist
 
         session_email = session.get('email')
         if session_email == updated_event[6]:
@@ -449,7 +475,10 @@ def create_app():
 
         cur.execute('SELECT first_name, last_name FROM public.user WHERE email = %s', (session_email,))
         name_data = cur.fetchall()
-        full_name = name_data[0][0] + " " + name_data[0][1]
+        if name_data:
+            full_name = name_data[0][0] + " " + name_data[0][1]
+        else:
+            full_name = session_email  # Fallback to email if user data not found
         
         #Close database connection
         cur.close()
@@ -468,8 +497,8 @@ def create_app():
         )
 
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route('/signup/<int:table_id>/', methods=['POST'])
     @app.route('/signup/<int:table_id>', methods=['POST'])
+    @app.route('/drsu/signup/<int:table_id>/', methods=['POST'])
     def signup(table_id):
         print("entered")
         #Email taken from the current user's email 
@@ -509,8 +538,8 @@ def create_app():
         return redirect(url_for('viewEvent', event_id = eventID))
 
     #uses different function because signup id is needed not tbale id
-    #@app.route('/edit_signup/<int:table_id>/', methods=['POST'])
     @app.route('/edit_signup/<int:id>', methods=['POST'])
+    @app.route('/drsu/edit_signup/<int:id>/', methods=['POST'])
     def edit_signup(id):
         print("entered edit signup")
         email = session.get('email')
@@ -544,8 +573,8 @@ def create_app():
         return redirect(url_for('viewEvent', event_id=event_id))
 
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route('/delete_signup/<int:id>/')
     @app.route('/delete_signup/<int:id>/')
+    @app.route('/drsu/delete_signup/<int:id>/')
     def delete_signup(id):
 
         print("delete signup")
@@ -567,8 +596,8 @@ def create_app():
         return redirect(url_for('viewEvent', event_id = eventID))
 
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route('/delete_table/<int:id>/')
     @app.route('/delete_table/<int:id>/')
+    @app.route('/drsu/delete_table/<int:id>/')
     def delete_table(id):
 
         #Connect to database
@@ -588,12 +617,13 @@ def create_app():
         return redirect(url_for('viewEvent', event_id = eventID))
 
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route("/add_table/<int:event_id>/", methods=['POST'])
     @app.route("/add_table/<int:event_id>", methods=['POST'])
+    @app.route("/drsu/add_table/<int:event_id>/", methods=['POST'])
     def add_table(event_id):
         category = request.form['category']
         max_entries = request.form['max_entries']
         vieworder = request.form['vieworder']
+        notes = request.form.get('notes', '')  # Get notes, default to empty string
         table_id = request.form.get('table_id')
 
         try:
@@ -604,15 +634,15 @@ def create_app():
                 # Update existing table
                 cur.execute("""
                     UPDATE event_tables
-                    SET table_name = %s, maxentries = %s, vieworder = %s
+                    SET table_name = %s, maxentries = %s, vieworder = %s, notes = %s
                     WHERE id = %s
-                """, (category, max_entries, vieworder, table_id))
+                """, (category, max_entries, vieworder, notes, table_id))
             else:
                 # Add new table
                 cur.execute("""
-                    INSERT INTO event_tables (event_id, table_name, maxentries, vieworder)
-                    VALUES (%s, %s, %s, %s)
-                """, (event_id, category, max_entries, vieworder))
+                    INSERT INTO event_tables (event_id, table_name, maxentries, vieworder, notes)
+                    VALUES (%s, %s, %s, %s, %s)
+                """, (event_id, category, max_entries, vieworder, notes))
 
             conn.commit()
             cur.close()
@@ -626,8 +656,8 @@ def create_app():
     
     # Admin Management System - Added for admin access control
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route('/manage_admins')
     @app.route('/manage_admins')
+    @app.route('/drsu/manage_admins/')
     def manage_admins():
         """Display admin management page - only accessible to admins"""
         # Only admins can access this page
@@ -635,14 +665,56 @@ def create_app():
             flash("You must be an admin to access this page.", "danger")
             return redirect(url_for('index'))
 
+        # Get query parameters for search and sorting
+        search_query = request.args.get('search', '').strip()
+        sort_by = request.args.get('sort', 'lastname_asc')
+
         # Get all users from database
-        users = User.query.order_by(User.last_name, User.first_name).all()
+        users = User.query.all()
+
+        # Filter out users with no grade (parents)
+        users = [user for user in users if user.grade is not None and user.grade != '']
+
+        # Filter by search query (searches in first_name, last_name, and email)
+        if search_query:
+            users = [user for user in users if search_query.lower() in f"{user.first_name} {user.last_name} {user.email}".lower()]
+
+        # Apply sorting based on sort_by parameter
+        if sort_by == 'firstname_asc':
+            users = sorted(users, key=lambda u: u.first_name.lower())
+        elif sort_by == 'firstname_desc':
+            users = sorted(users, key=lambda u: u.first_name.lower(), reverse=True)
+        elif sort_by == 'lastname_asc':
+            users = sorted(users, key=lambda u: u.last_name.lower())
+        elif sort_by == 'lastname_desc':
+            users = sorted(users, key=lambda u: u.last_name.lower(), reverse=True)
+        elif sort_by == 'email_asc':
+            users = sorted(users, key=lambda u: u.email.lower())
+        elif sort_by == 'email_desc':
+            users = sorted(users, key=lambda u: u.email.lower(), reverse=True)
+        elif sort_by == 'grade_asc':
+            users = sorted(users, key=lambda u: (int(u.grade) if u.grade and str(u.grade).isdigit() else 999, u.last_name.lower(), u.first_name.lower()))
+        elif sort_by == 'grade_desc':
+            users = sorted(users, key=lambda u: (int(u.grade) if u.grade and str(u.grade).isdigit() else 999, u.last_name.lower(), u.first_name.lower()), reverse=True)
+        else:  # Default sort by last name
+            users = sorted(users, key=lambda u: (u.last_name.lower(), u.first_name.lower()))
         
-        return render_template('manage_admins.html', users=users, admin=True, email=session.get('email'))
+        # Get all users to calculate stats
+        all_users = User.query.all()
+        all_users_with_grade = [u for u in all_users if u.grade is not None and u.grade != '']
+        
+        return render_template('manage_admins.html', 
+                             users=users, 
+                             admin=True, 
+                             email=session.get('email'), 
+                             search_query=search_query,
+                             current_sort=sort_by,
+                             total_users=len(all_users_with_grade),
+                             total_admins=sum(1 for u in all_users_with_grade if u.is_admin))
 
     #Route below is for testing on the server, Switch commenting when not testing on server
-    #@app.route('/toggle_admin/<email>', methods=['POST'])
     @app.route('/toggle_admin/<email>', methods=['POST'])
+    @app.route('/drsu/toggle_admin/<email>/', methods=['POST'])
     def toggle_admin(email):
         """Toggle admin status for a specific user - only accessible to admins"""
         # Only admins can toggle admin status
@@ -667,6 +739,95 @@ def create_app():
             print(e)
 
         return redirect(url_for('manage_admins'))
+
+    # Email Reminder System
+    @app.route('/send_reminder/<int:event_id>', methods=['GET', 'POST'])
+    @app.route('/drsu/send_reminder/<int:event_id>/', methods=['GET', 'POST'])
+    def send_reminder(event_id):
+        """Send reminder emails to event participants"""
+        if 'email' not in session or not session.get('is_admin', False):
+            flash("You must be an admin to send reminders.", "danger")
+            return redirect(url_for('homePage'))
+
+        # Get event details
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute('SELECT * FROM events WHERE id = %s', (event_id,))
+        event = cur.fetchone()
+
+        if not event:
+            flash("Event not found.", "danger")
+            cur.close()
+            conn.close()
+            return redirect(url_for('homePage'))
+
+        # Get all signups for this event
+        cur.execute('''
+            SELECT DISTINCT es.responsible_email 
+            FROM event_signups es
+            JOIN event_tables et ON es.table_id = et.id
+            WHERE et.event_id = %s
+        ''', (event_id,))
+        signups = cur.fetchall()
+        email_list = [signup[0] for signup in signups]
+
+        if request.method == 'POST':
+            template_type = request.form.get('template')
+            subject = request.form.get('subject')
+            message = request.form.get('message')
+
+            # Preset templates
+            templates = {
+                'event_reminder': {
+                    'subject': f"Reminder: {event[1]} Event",
+                    'message': f"""Hello,\n\nThis is a friendly reminder about the upcoming event:\n\n{event[1]}\nDate: {event[2]}\nTime: {event[3]} - {event[4]}\nLocation: {event[5]}\n\nPlease make sure to fulfill your commitment.\n\nThank you!"""
+                },
+                'upcoming_event': {
+                    'subject': f"Upcoming Event: {event[1]}",
+                    'message': f"""Hello,\n\nWe're excited to remind you about our upcoming event!\n\n{event[1]}\nDate: {event[2]}\nTime: {event[3]} - {event[4]}\nLocation: {event[5]}\n\nWe look forward to seeing you there!\n\nThank you!"""
+                },
+                'last_minute': {
+                    'subject': f"Last-Minute Reminder: {event[1]}",
+                    'message': f"""Hello,\n\nThis is a last-minute reminder about:\n\n{event[1]}\nDate: {event[2]}\nTime: {event[3]} - {event[4]}\nLocation: {event[5]}\n\nPlease confirm your participation.\n\nThank you!"""
+                }
+            }
+
+            # Use template or custom message
+            if template_type in templates:
+                subject = templates[template_type]['subject']
+                message = templates[template_type]['message']
+
+            # Send emails to all participants
+            try:
+                sent_count = 0
+                for recipient in email_list:
+                    try:
+                        msg = Message(subject, sender=app.config['MAIL_USERNAME'], recipients=[recipient])
+                        msg.body = message
+                        mail.send(msg)
+                        sent_count += 1
+                    except Exception as e:
+                        print(f"Failed to send email to {recipient}: {str(e)}")
+                        continue
+
+                if sent_count > 0:
+                    flash(f"Reminder emails sent to {sent_count} out of {len(email_list)} recipient(s).", "success")
+                else:
+                    flash("Failed to send emails. Please check your email configuration.", "danger")
+                return redirect(url_for('viewEvent', event_id=event_id))
+            except Exception as e:
+                flash(f"Error sending emails: {str(e)}", "danger")
+                print(e)
+
+        cur.close()
+        conn.close()
+
+        return render_template('send_reminder.html', 
+                             event=event, 
+                             email_count=len(email_list),
+                             admin=True,
+                             email=session.get('email'))
+
     return app
 
 if __name__ == '__main__':

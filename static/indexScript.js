@@ -3,21 +3,46 @@ document.addEventListener('DOMContentLoaded', function () {
     const closeButton = document.getElementById('closeAddEvent');
     const addEventInput = document.getElementById('addEventInput');
     const eventForm = document.querySelector('.eventForm');
+    
+    // Create modal backdrop if it doesn't exist
+    let modalBackdrop = document.getElementById('modalBackdrop');
+    if (!modalBackdrop) {
+        modalBackdrop = document.createElement('div');
+        modalBackdrop.id = 'modalBackdrop';
+        document.body.appendChild(modalBackdrop);
+    }
 
-    // Hide the form initially
-    addEventInput.style.display = 'none';
+    function openModal() {
+        addEventInput.classList.add('active');
+        modalBackdrop.classList.add('active');
+    }
+
+    function closeModal() {
+        addEventInput.classList.remove('active');
+        modalBackdrop.classList.remove('active');
+        eventForm.reset();
+        document.getElementById("addEventHeader").textContent = "Add Event";
+        document.getElementById("eventSubmitBtn").textContent = "Create Event";
+        document.getElementById("event_id_hidden").value = '';
+    }
 
     // Open form
-    openButton.addEventListener('click', () => {
-        addEventInput.style.display = 'block';
-    });
+    if (openButton) {
+        openButton.addEventListener('click', openModal);
+    }
 
-    // Close form and reset
-    closeButton.addEventListener('click', () => {
-        addEventInput.style.display = 'none';
-        eventForm.reset();
+    // Close form
+    closeButton.addEventListener('click', closeModal);
+    
+    // Close modal when clicking backdrop
+    modalBackdrop.addEventListener('click', closeModal);
+    
+    // Prevent closing when clicking on the modal itself
+    addEventInput.addEventListener('click', (e) => {
+        e.stopPropagation();
     });
 });
+
 function editEvent(id, name, date, start, end, location, contact, note) {
     document.getElementById("event_id_hidden").value = id;
     document.getElementById("eventName").value = name;
@@ -31,5 +56,11 @@ function editEvent(id, name, date, start, end, location, contact, note) {
     console.log(date);
 
     document.getElementById("addEventHeader").textContent = "Edit Event";
-    document.querySelector("#addEventInput").style.display = "block";
+    document.getElementById("eventSubmitBtn").textContent = "Save";
+    
+    // Open modal using the new system
+    const addEventInput = document.getElementById('addEventInput');
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    addEventInput.classList.add('active');
+    modalBackdrop.classList.add('active');
 }

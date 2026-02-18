@@ -57,6 +57,7 @@ document.querySelectorAll(".edit-table-button").forEach(button => {
         document.getElementById("tableName").value = button.dataset.category;
         document.getElementById("maxEntries").value = button.dataset.maxEntries;
         document.getElementById("vieworder").value = button.dataset.vieworder;
+        document.getElementById("tableNotes").value = button.dataset.notes || "";
     });
 });
 
@@ -69,6 +70,7 @@ document.getElementById("cancelAddTable").addEventListener("click", function () 
     document.getElementById("tableName").value = "";
     document.getElementById("maxEntries").value = "";
     document.getElementById("vieworder").value = "";
+    document.getElementById("tableNotes").value = "";
 });
 
 // document.querySelectorAll(".edit-signup-button").forEach(btn => {

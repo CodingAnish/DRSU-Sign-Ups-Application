@@ -43,8 +43,12 @@ tr:nth-child(even) td {
 }
 
 /*Big buttons change color when hovered over*/
+.signUpButton {
+    cursor: pointer;
+}
+
 .signUpButton:hover {
-    background-color: #e2e2e2;;
+    background-color: #e2e2e2;
 }
 
 /*Inputs*/
